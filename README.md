@@ -9,3 +9,10 @@ Works on local network, does not download anything from the internet, just conne
 Still under development.
 
 Thanks to Musa Spark for contributions.
+
+IMPORTANT: You also need to install the PC program.
+
+1. Install PC Monitor on your phone
+2. Install the PC program on your computer
+3. Connect both to the same Wi-Fi / local network
+4. Open the app and see your system info on your phone
