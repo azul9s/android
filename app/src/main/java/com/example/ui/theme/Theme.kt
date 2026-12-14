@@ -11,6 +11,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.model.DisplayTheme
 
 @Immutable
 data class TelemetrySemanticColors(
@@ -33,7 +34,7 @@ val LocalTelemetryColors = staticCompositionLocalOf {
     )
 }
 
-private val DarkColorScheme = darkColorScheme(
+private val NeonBlackColorScheme = darkColorScheme(
     primary = CyanElectric,
     onPrimary = Color(0xFF041E2F),
     primaryContainer = CyanContainerDark,
@@ -51,6 +52,28 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = CarbonSurfaceElevated,
     onSurfaceVariant = TextSecondaryDark,
     outline = CarbonOutline,
+    error = CrimsonHot,
+    onError = Color.White,
+)
+
+private val ClassicCockpitColorScheme = darkColorScheme(
+    primary = CyanElectric,
+    onPrimary = Color(0xFF041E2F),
+    primaryContainer = Color(0xFF0B3B59),
+    onPrimaryContainer = Color(0xFFBAE6FD),
+    secondary = AmberThermal,
+    onSecondary = Color(0xFF2B1700),
+    secondaryContainer = Color(0xFF4A2B04),
+    onSecondaryContainer = Color(0xFFFDE68A),
+    tertiary = EmeraldCool,
+    onTertiary = Color(0xFF002116),
+    background = ClassicObsidianBg,
+    onBackground = TextPrimaryClassic,
+    surface = ClassicCarbonSurface,
+    onSurface = TextPrimaryClassic,
+    surfaceVariant = ClassicCarbonSurfaceElevated,
+    onSurfaceVariant = TextSecondaryClassic,
+    outline = ClassicCarbonOutline,
     error = CrimsonHot,
     onError = Color.White,
 )
@@ -85,17 +108,26 @@ private val AppShapes = Shapes(
 
 @Composable
 fun PcMonitorTheme(
+    displayTheme: DisplayTheme = DisplayTheme.NEON_WHITE,
     darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = when {
+        !darkTheme -> LightColorScheme
+        displayTheme == DisplayTheme.CLASSIC_COCKPIT -> ClassicCockpitColorScheme
+        else -> NeonBlackColorScheme
+    }
     val semanticColors = if (darkTheme) {
         TelemetrySemanticColors(
             cool = EmeraldCool,
             warm = AmberThermal,
             critical = CrimsonHot,
             ramAccent = CyanElectric,
-            chartGrid = CarbonOutline.copy(alpha = 0.75f),
+            chartGrid = if (displayTheme == DisplayTheme.CLASSIC_COCKPIT) {
+                ClassicCarbonOutline.copy(alpha = 0.65f)
+            } else {
+                CarbonOutline.copy(alpha = 0.75f)
+            },
             digitPrimary = Color.White,
         )
     } else {

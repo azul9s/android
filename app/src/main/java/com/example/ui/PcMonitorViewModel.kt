@@ -9,6 +9,7 @@ import com.example.data.local.UserPreferencesState
 import com.example.data.remote.PcTelemetryClient
 import com.example.model.AgentProtocol
 import com.example.model.ConnectionUiState
+import com.example.model.DisplayTheme
 import com.example.model.PcProfile
 import com.example.model.TelemetrySample
 import com.example.model.TemperatureUnit
@@ -148,6 +149,8 @@ class PcMonitorViewModel(application: Application) : AndroidViewModel(applicatio
                                     cpuTempCelsius = snapshot.cpuTempCelsius,
                                     ramUsagePercent = snapshot.ramUsagePercent,
                                     ramUsedGb = snapshot.ramUsedGb,
+                                    diskReadMbps = snapshot.diskReadMbps,
+                                    diskWriteMbps = snapshot.diskWriteMbps,
                                 )
                             )
                         }.onFailure { err ->
@@ -291,6 +294,12 @@ class PcMonitorViewModel(application: Application) : AndroidViewModel(applicatio
     fun setAlertThresholdCelsius(thresholdC: Int) {
         viewModelScope.launch {
             preferencesRepo.setAlertThresholdCelsius(thresholdC)
+        }
+    }
+
+    fun setDisplayTheme(theme: DisplayTheme) {
+        viewModelScope.launch {
+            preferencesRepo.setDisplayTheme(theme)
         }
     }
 

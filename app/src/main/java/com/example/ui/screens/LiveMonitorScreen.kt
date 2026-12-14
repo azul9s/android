@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,16 +15,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -32,35 +36,52 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.ConnectionUiState
+import com.example.model.DisplayTheme
 import com.example.model.PcTelemetrySnapshot
 import com.example.model.TemperatureUnit
 import com.example.ui.PcMonitorUiState
 import com.example.ui.components.CpuThermalArcGauge
+import com.example.ui.components.DiskSpectrumWave
+import com.example.ui.components.NeonCapsuleProgressBar
+import com.example.ui.components.NeonCrescentArc
+import com.example.ui.components.NeonDigitalClock
+import com.example.ui.components.NeonWhite
 import com.example.ui.components.RamSegmentedBar
+import com.example.ui.components.SevenSegmentNeonTemperature
 import com.example.ui.components.TelemetryTrendChart
+import com.example.ui.components.neonWhiteTextStyle
 import com.example.ui.components.thermalColorFor
 import com.example.ui.theme.LocalTelemetryColors
 import com.example.ui.theme.OrbitronFontFamily
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun LiveMonitorScreen(
@@ -75,27 +96,35 @@ fun LiveMonitorScreen(
     val activeProfile = uiState.preferences.activeProfile
     val unit = uiState.preferences.temperatureUnit
     val thresholdC = uiState.preferences.alertThresholdCelsius
+    val displayTheme = uiState.preferences.displayTheme
     val snapshot = (uiState.connectionState as? ConnectionUiState.Connected)?.snapshot
 
     if (isFullscreen) {
-        FullscreenCockpitLayout(
-            uiState = uiState,
-            snapshot = snapshot,
-            unit = unit,
-            thresholdC = thresholdC,
-            onExitFullscreen = onToggleFullscreen,
-            onTogglePause = onTogglePause,
-            onRefreshNow = onRefreshNow,
-            onNavigateToConnections = onNavigateToConnections,
-            modifier = modifier,
-        )
+        if (displayTheme == DisplayTheme.CLASSIC_COCKPIT) {
+            ClassicFullscreenCockpit(
+                uiState = uiState,
+                snapshot = snapshot,
+                unit = unit,
+                thresholdC = thresholdC,
+                onDoubleTapExit = onToggleFullscreen,
+                modifier = modifier,
+            )
+        } else {
+            FramelessNeonFullscreenCockpit(
+                uiState = uiState,
+                snapshot = snapshot,
+                unit = unit,
+                onDoubleTapExit = onToggleFullscreen,
+                modifier = modifier,
+            )
+        }
         return
     }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -232,44 +261,220 @@ fun LiveMonitorScreen(
     }
 }
 
+/**
+ * Pure black (#000000), completely frameless full-screen display tailored for OPPO A54
+ * matching the reference white-neon 7-segment HUD and blue/white disk spectrum wave.
+ * Exits ONLY on double-tap anywhere on screen.
+ */
 @Composable
-private fun FullscreenCockpitLayout(
+private fun FramelessNeonFullscreenCockpit(
     uiState: PcMonitorUiState,
     snapshot: PcTelemetrySnapshot?,
     unit: TemperatureUnit,
-    thresholdC: Int,
-    onExitFullscreen: () -> Unit,
-    onTogglePause: () -> Unit,
-    onRefreshNow: () -> Unit,
-    onNavigateToConnections: () -> Unit,
+    onDoubleTapExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val semantic = LocalTelemetryColors.current
-    val activeProfile = uiState.preferences.activeProfile
+    var showDoubleTapHint by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(3200L)
+        showDoubleTapHint = false
+    }
+
+    val readHistory = remember(uiState.history) { uiState.history.takeLast(32).map { it.diskReadMbps } }
+    val writeHistory = remember(uiState.history) { uiState.history.takeLast(32).map { it.diskWriteMbps } }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .systemBarsPadding()
-            .padding(16.dp),
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = { onDoubleTapExit() },
+                )
+            }
+            .testTag("frameless_fullscreen_root"),
     ) {
-        val isLandscapeOrWide = maxWidth > maxHeight
+        val isLandscape = maxWidth > maxHeight
+        val tempHeight = if (isLandscape) (maxHeight * 0.44f).coerceIn(110.dp, 220.dp) else (maxWidth * 0.44f).coerceIn(130.dp, 200.dp)
+        val tempWidth = if (isLandscape) (maxWidth * 0.48f).coerceIn(250.dp, 460.dp) else (maxWidth * 0.78f).coerceIn(240.dp, 360.dp)
+        val ramBarWidth = if (isLandscape) (maxWidth * 0.24f).coerceIn(150.dp, 240.dp) else (maxWidth * 0.52f).coerceIn(170.dp, 250.dp)
+
+        // Centered Hero Display: CPU -> ( + 7-Segment Temp -> RAM GB % + Clock -> Pill Bar -> HDD
+        // In wide 20:9 landscape (e.g. OPPO A54), shift slightly left so the tall spectrum wave fills the right side cleanly
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(
+                    end = if (isLandscape) maxWidth * 0.16f else 0.dp,
+                    bottom = if (isLandscape) 0.dp else 44.dp,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "CPU",
+                style = neonWhiteTextStyle(
+                    fontSize = if (isLandscape) 20.sp else 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 4.sp,
+                ),
+                modifier = Modifier.testTag("fullscreen_cpu_label"),
+            )
+
+            Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 10.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                NeonCrescentArc(
+                    size = if (isLandscape) 46.dp else 40.dp,
+                    modifier = Modifier.padding(end = 10.dp),
+                )
+                SevenSegmentNeonTemperature(
+                    tempCelsius = snapshot?.cpuTempCelsius,
+                    unit = unit,
+                    modifier = Modifier
+                        .width(tempWidth)
+                        .height(tempHeight)
+                        .testTag("fullscreen_seven_segment_temp"),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 14.dp))
+
+            val ramLineText = if (snapshot != null) {
+                val totalGb = snapshot.ramTotalGb.roundToInt().coerceAtLeast(1)
+                val pct = snapshot.ramUsagePercent.roundToInt().coerceIn(0, 100)
+                "RAM ${totalGb}GB  $pct%"
+            } else {
+                "RAM --GB  --%"
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = ramLineText,
+                    style = neonWhiteTextStyle(
+                        fontSize = if (isLandscape) 16.sp else 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.8.sp,
+                    ),
+                    modifier = Modifier.testTag("fullscreen_ram_text"),
+                )
+                NeonDigitalClock(
+                    fontSize = if (isLandscape) 15.sp else 16.sp,
+                    modifier = Modifier.testTag("fullscreen_digital_clock"),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            NeonCapsuleProgressBar(
+                usagePercent = snapshot?.ramUsagePercent ?: 0f,
+                modifier = Modifier
+                    .width(ramBarWidth)
+                    .testTag("fullscreen_ram_bar"),
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val diskText = snapshot?.diskLabel ?: "HDD --"
+            Text(
+                text = diskText,
+                style = neonWhiteTextStyle(
+                    fontSize = if (isLandscape) 19.sp else 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.5.sp,
+                ),
+                modifier = Modifier.testTag("fullscreen_disk_text"),
+            )
+        }
+
+        // Bottom-right Disk Read (Blue) & Write (White) thick fluid spectrum wave analyzer
+        DiskSpectrumWave(
+            readMbps = snapshot?.diskReadMbps ?: 0f,
+            writeMbps = snapshot?.diskWriteMbps ?: 0f,
+            readHistory = readHistory,
+            writeHistory = writeHistory,
+            showMicroLabels = true,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .width(if (isLandscape) (maxWidth * 0.36f).coerceIn(210.dp, 360.dp) else (maxWidth * 0.44f).coerceIn(140.dp, 195.dp))
+                .height(if (isLandscape) (maxHeight * 0.64f).coerceIn(170.dp, 260.dp) else 110.dp)
+                .testTag("fullscreen_disk_wave"),
+        )
+
+        // Subtle auto-fading hint for first 3 seconds so user knows double-tap exits fullscreen
+        AnimatedVisibility(
+            visible = showDoubleTapHint,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = 14.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.fullscreen_double_tap_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = NeonWhite.copy(alpha = 0.45f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClassicFullscreenCockpit(
+    uiState: PcMonitorUiState,
+    snapshot: PcTelemetrySnapshot?,
+    unit: TemperatureUnit,
+    thresholdC: Int,
+    onDoubleTapExit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = LocalTelemetryColors.current
+    val activeProfile = uiState.preferences.activeProfile
+    var showDoubleTapHint by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(3200L)
+        showDoubleTapHint = false
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = { onDoubleTapExit() },
+                )
+            }
+            .displayCutoutPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .testTag("classic_fullscreen_root"),
+    ) {
+        val isLandscape = maxWidth > maxHeight
+        val adaptiveGaugeSize = if (isLandscape) {
+            (maxHeight * 0.42f).coerceIn(120.dp, 180.dp)
+        } else {
+            210.dp
+        }
+        val adaptiveDigitSize = if (isLandscape) 30.sp else 40.sp
 
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Minimal HUD Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     val dotColor = when {
                         uiState.isPollingPaused -> semantic.warm
                         snapshot != null -> semantic.cool
@@ -283,330 +488,74 @@ private fun FullscreenCockpitLayout(
                             .background(dotColor),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = snapshot?.hostname ?: activeProfile?.name ?: "PC MONİTÖR",
-                            fontFamily = OrbitronFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = semantic.digitPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = snapshot?.let { "${it.cpuName} • ${it.latencyMs} ms" }
-                                ?: activeProfile?.let { "${it.host}:${it.port}" }
-                                ?: "Bağlantı bekleniyor",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = snapshot?.hostname ?: activeProfile?.name ?: "PC MONİTÖR",
+                        fontFamily = OrbitronFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = semantic.digitPrimary,
+                    )
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (activeProfile != null) {
-                        FilledTonalIconButton(
-                            onClick = onTogglePause,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = Color.White,
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("fullscreen_pause_button"),
-                        ) {
-                            if (uiState.isPollingPaused) {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = stringResource(R.string.action_resume),
-                                )
-                            } else {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_pause),
-                                    contentDescription = stringResource(R.string.action_pause),
-                                )
-                            }
-                        }
-                        FilledTonalIconButton(
-                            onClick = onRefreshNow,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = Color.White,
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("fullscreen_refresh_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.action_refresh),
-                            )
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = {
-                                onExitFullscreen()
-                                onNavigateToConnections()
-                            },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("fullscreen_connect_button"),
-                        ) {
-                            Text("Bağlan", color = Color.White)
-                        }
-                    }
-
-                    FilledTonalIconButton(
-                        onClick = onExitFullscreen,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = Color.White,
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("exit_fullscreen_button"),
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_fullscreen_exit),
-                            contentDescription = stringResource(R.string.action_exit_fullscreen),
-                        )
-                    }
-                }
+                NeonDigitalClock(fontSize = 15.sp)
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Full-screen Gauges & White Digital Counters
-            if (isLandscapeOrWide) {
+            if (isLandscape) {
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FullscreenCpuPanel(
+                    CpuTelemetryCard(
                         snapshot = snapshot,
                         unit = unit,
                         thresholdC = thresholdC,
                         minSessionC = uiState.sessionStats.minTempC,
                         maxSessionC = uiState.sessionStats.maxTempC,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                        gaugeSize = adaptiveGaugeSize,
+                        digitFontSize = adaptiveDigitSize,
+                        modifier = Modifier.weight(1f),
                     )
-                    FullscreenRamPanel(
+                    RamTelemetryCard(
                         snapshot = snapshot,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             } else {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    FullscreenCpuPanel(
+                    CpuTelemetryCard(
                         snapshot = snapshot,
                         unit = unit,
                         thresholdC = thresholdC,
                         minSessionC = uiState.sessionStats.minTempC,
                         maxSessionC = uiState.sessionStats.maxTempC,
-                        modifier = Modifier
-                            .weight(1.25f)
-                            .fillMaxWidth(),
+                        gaugeSize = adaptiveGaugeSize,
+                        digitFontSize = adaptiveDigitSize,
                     )
-                    FullscreenRamPanel(
-                        snapshot = snapshot,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
+                    RamTelemetryCard(snapshot = snapshot)
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun FullscreenCpuPanel(
-    snapshot: PcTelemetrySnapshot?,
-    unit: TemperatureUnit,
-    thresholdC: Int,
-    minSessionC: Float?,
-    maxSessionC: Float?,
-    modifier: Modifier = Modifier,
-) {
-    val semantic = LocalTelemetryColors.current
-    Card(
-        modifier = modifier.testTag("fullscreen_cpu_panel"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Column(
+        AnimatedVisibility(
+            visible = showDoubleTapHint,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_thermostat),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "İŞLEMCİ SICAKLIĞI",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = snapshot?.cpuUsagePercent?.let { "CPU %${String.format("%.0f", it)}" } ?: "CPU --%",
-                    fontFamily = OrbitronFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = semantic.digitPrimary,
-                )
-            }
-
-            CpuThermalArcGauge(
-                tempCelsius = snapshot?.cpuTempCelsius,
-                thresholdCelsius = thresholdC,
-                unit = unit,
-                gaugeSize = 256.dp,
-                digitFontSize = 48.sp,
+            Text(
+                text = stringResource(R.string.fullscreen_double_tap_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MetricMiniPill(
-                    label = "MİN",
-                    value = minSessionC?.let { "${String.format("%.1f", unit.format(it))}°${unit.symbol}" } ?: "--.-",
-                    modifier = Modifier.weight(1f),
-                )
-                MetricMiniPill(
-                    label = "MAKS",
-                    value = maxSessionC?.let { "${String.format("%.1f", unit.format(it))}°${unit.symbol}" } ?: "--.-",
-                    modifier = Modifier.weight(1f),
-                )
-                MetricMiniPill(
-                    label = "SAAT",
-                    value = snapshot?.cpuClockMhz?.let { "${String.format("%.0f", it)} MHz" } ?: "---",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FullscreenRamPanel(
-    snapshot: PcTelemetrySnapshot?,
-    modifier: Modifier = Modifier,
-) {
-    val semantic = LocalTelemetryColors.current
-    Card(
-        modifier = modifier.testTag("fullscreen_ram_panel"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_memory),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "RAM MİKTARI",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = if (snapshot != null) "${String.format("%.1f", snapshot.ramUsagePercent)}%" else "--%",
-                    fontFamily = OrbitronFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp,
-                    color = semantic.digitPrimary,
-                )
-            }
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = if (snapshot != null) String.format("%.2f", snapshot.ramUsedGb) else "--.--",
-                        fontFamily = OrbitronFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 48.sp,
-                        letterSpacing = 1.sp,
-                        color = semantic.digitPrimary,
-                    )
-                    Text(
-                        text = if (snapshot != null) " / ${String.format("%.1f", snapshot.ramTotalGb)} GB" else " / -- GB",
-                        fontFamily = OrbitronFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 20.sp,
-                        color = semantic.digitPrimary.copy(alpha = 0.72f),
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                RamSegmentedBar(usagePercent = snapshot?.ramUsagePercent ?: 0f)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MetricMiniPill(
-                    label = "KULLANILAN",
-                    value = if (snapshot != null) String.format("%.2f GB", snapshot.ramUsedGb) else "--.-- GB",
-                    modifier = Modifier.weight(1f),
-                )
-                MetricMiniPill(
-                    label = "BOŞTA",
-                    value = if (snapshot != null) String.format("%.2f GB", snapshot.ramAvailableGb) else "--.-- GB",
-                    modifier = Modifier.weight(1f),
-                )
-                MetricMiniPill(
-                    label = "TOPLAM",
-                    value = if (snapshot != null) String.format("%.1f GB", snapshot.ramTotalGb) else "--.- GB",
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
     }
 }
@@ -856,6 +805,8 @@ private fun CpuTelemetryCard(
     minSessionC: Float?,
     maxSessionC: Float?,
     modifier: Modifier = Modifier,
+    gaugeSize: Dp = 232.dp,
+    digitFontSize: TextUnit = 42.sp,
 ) {
     Card(
         modifier = modifier
@@ -917,8 +868,8 @@ private fun CpuTelemetryCard(
                 tempCelsius = snapshot?.cpuTempCelsius,
                 thresholdCelsius = thresholdC,
                 unit = unit,
-                gaugeSize = 232.dp,
-                digitFontSize = 42.sp,
+                gaugeSize = gaugeSize,
+                digitFontSize = digitFontSize,
             )
 
             Spacer(modifier = Modifier.height(14.dp))

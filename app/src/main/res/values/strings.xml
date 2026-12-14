@@ -34,6 +34,7 @@
     <string name="action_resume">Devam Et</string>
     <string name="action_fullscreen">Tam Ekran</string>
     <string name="action_exit_fullscreen">Tam Ekrandan Çık</string>
+    <string name="fullscreen_double_tap_hint">Ayarlar için çift dokunun</string>
 
     <!-- History Screen -->
     <string name="history_title">Oturum Geçmişi &amp; Eşik</string>

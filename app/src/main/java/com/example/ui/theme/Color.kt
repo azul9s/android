@@ -2,7 +2,13 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Pure OLED Black Cockpit Telemetry Palette with Crisp White Digital Readouts
+// Classic Cockpit Palette (Deep Obsidian + Carbon Slate + Thermal Accents)
+val ClassicObsidianBg = Color(0xFF0B111A)
+val ClassicCarbonSurface = Color(0xFF121B28)
+val ClassicCarbonSurfaceElevated = Color(0xFF1A2638)
+val ClassicCarbonOutline = Color(0xFF28384E)
+
+// Pure OLED Black Neon Palette
 val ObsidianBg = Color(0xFF000000)
 val CarbonSurface = Color(0xFF06080C)
 val CarbonSurfaceElevated = Color(0xFF0E131C)
@@ -22,7 +28,9 @@ val CrimsonHot = Color(0xFFEF4444)
 val CrimsonDeep = Color(0xFFDC2626)
 
 val TextPrimaryDark = Color(0xFFFFFFFF)
+val TextPrimaryClassic = Color(0xFFF1F5F9)
 val TextSecondaryDark = Color(0xFFA1B0C4)
+val TextSecondaryClassic = Color(0xFF94A3B8)
 
 // Light Mode Fallback Tokens
 val AlabasterBg = Color(0xFFF4F7FB)

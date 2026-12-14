@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AgentScriptProvider
 import com.example.model.AgentProtocol
+import com.example.model.DisplayTheme
 import com.example.model.PcProfile
 import com.example.model.TemperatureUnit
 import com.example.ui.PcMonitorUiState
@@ -70,6 +71,7 @@ fun ConnectionsScreen(
     onDeleteProfile: (String) -> Unit,
     onIntervalChange: (Int) -> Unit,
     onUnitChange: (TemperatureUnit) -> Unit,
+    onThemeChange: (DisplayTheme) -> Unit,
     onShowMessage: (String) -> Unit,
     onConnectedNavigateHome: () -> Unit,
     modifier: Modifier = Modifier,
@@ -361,6 +363,22 @@ fun ConnectionsScreen(
                                     Text(if (unitOption == TemperatureUnit.CELSIUS) "Santigrat (°C)" else "Fahrenhayt (°F)")
                                 },
                                 modifier = Modifier.testTag("unit_chip_${unitOption.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Görünüm Teması",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DisplayTheme.entries.forEach { themeOption ->
+                            FilterChip(
+                                selected = uiState.preferences.displayTheme == themeOption,
+                                onClick = { onThemeChange(themeOption) },
+                                label = { Text(themeOption.displayName) },
+                                modifier = Modifier.testTag("theme_chip_${themeOption.name.lowercase()}"),
                             )
                         }
                     }

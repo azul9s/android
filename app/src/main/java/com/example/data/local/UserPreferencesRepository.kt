@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AgentProtocol
+import com.example.model.DisplayTheme
 import com.example.model.PcProfile
 import com.example.model.TemperatureUnit
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ data class UserPreferencesState(
     val pollingIntervalSeconds: Int = 2,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val alertThresholdCelsius: Int = 80,
+    val displayTheme: DisplayTheme = DisplayTheme.NEON_WHITE,
 ) {
     val activeProfile: PcProfile?
         get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
@@ -36,6 +38,7 @@ class UserPreferencesRepository(private val context: Context) {
         val POLLING_INTERVAL_SEC = intPreferencesKey("polling_interval_sec")
         val TEMP_UNIT = stringPreferencesKey("temp_unit")
         val ALERT_THRESHOLD_C = intPreferencesKey("alert_threshold_c")
+        val DISPLAY_THEME = stringPreferencesKey("display_theme")
     }
 
     val preferencesFlow: Flow<UserPreferencesState> = context.dataStore.data.map { prefs ->
@@ -46,6 +49,9 @@ class UserPreferencesRepository(private val context: Context) {
             TemperatureUnit.valueOf(prefs[Keys.TEMP_UNIT] ?: TemperatureUnit.CELSIUS.name)
         }.getOrDefault(TemperatureUnit.CELSIUS)
         val threshold = (prefs[Keys.ALERT_THRESHOLD_C] ?: 80).coerceIn(60, 100)
+        val theme = runCatching {
+            DisplayTheme.valueOf(prefs[Keys.DISPLAY_THEME] ?: DisplayTheme.NEON_WHITE.name)
+        }.getOrDefault(DisplayTheme.NEON_WHITE)
 
         UserPreferencesState(
             profiles = profiles,
@@ -53,6 +59,7 @@ class UserPreferencesRepository(private val context: Context) {
             pollingIntervalSeconds = interval,
             temperatureUnit = unit,
             alertThresholdCelsius = threshold,
+            displayTheme = theme,
         )
     }
 
@@ -108,6 +115,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setAlertThresholdCelsius(thresholdC: Int) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ALERT_THRESHOLD_C] = thresholdC.coerceIn(60, 100)
+        }
+    }
+
+    suspend fun setDisplayTheme(theme: DisplayTheme) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DISPLAY_THEME] = theme.name
         }
     }
 

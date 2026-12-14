@@ -5,6 +5,7 @@ import com.example.model.CoreTempReading
 import com.example.model.PcTelemetrySnapshot
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 object TelemetryParser {
 
@@ -57,6 +58,9 @@ object TelemetryParser {
         var ramLoadPercent: Float? = null
         var gpuName: String? = null
         var gpuTemp: Float? = null
+        var diskReadMbps = 0f
+        var diskWriteMbps = 0f
+        var diskLabel: String? = null
 
         fun traverse(node: JSONObject, parentCategory: String, hardwareTitle: String) {
             val text = node.optString("Text", "")
@@ -79,6 +83,11 @@ object TelemetryParser {
                 nextHardware = "GPU"
             } else if (imageUrl.contains("ram") && text.isNotBlank() && !isSensorGroup(text)) {
                 nextHardware = "RAM"
+            } else if ((imageUrl.contains("hdd") || imageUrl.contains("ssd") || imageUrl.contains("nvme")) &&
+                text.isNotBlank() && !isSensorGroup(text)
+            ) {
+                if (diskLabel == null) diskLabel = text
+                nextHardware = "DISK"
             }
 
             if (isSensorGroup(text)) {
@@ -130,6 +139,21 @@ object TelemetryParser {
                                 }
                             }
                         }
+                        "DISK" -> {
+                            if (nextCategory.contains("throughput") || valueStr.contains("/s", ignoreCase = true)) {
+                                val mbPerSec = when {
+                                    valueStr.contains("kb/s", ignoreCase = true) -> numeric / 1024f
+                                    valueStr.contains("gb/s", ignoreCase = true) -> numeric * 1024f
+                                    valueStr.contains("mb/s", ignoreCase = true) -> numeric
+                                    else -> numeric / (1024f * 1024f)
+                                }
+                                if (lowerText.contains("read")) {
+                                    diskReadMbps += mbPerSec.coerceAtLeast(0f)
+                                } else if (lowerText.contains("write")) {
+                                    diskWriteMbps += mbPerSec.coerceAtLeast(0f)
+                                }
+                            }
+                        }
                         "GPU" -> {
                             if ((nextCategory.contains("temperature") || valueStr.contains("°")) &&
                                 (lowerText.contains("core") || lowerText.contains("hot spot") || gpuTemp == null)
@@ -178,6 +202,9 @@ object TelemetryParser {
             ramAvailableGb = avail.coerceAtLeast(0f),
             ramTotalGb = total,
             ramUsagePercent = percent.coerceIn(0f, 100f),
+            diskLabel = diskLabel,
+            diskReadMbps = diskReadMbps,
+            diskWriteMbps = diskWriteMbps,
             gpuName = gpuName,
             gpuTempCelsius = gpuTemp,
             coreTemps = coreTemps.take(12),
@@ -239,6 +266,37 @@ object TelemetryParser {
             coreTemps.map { it.celsius }.average().toFloat()
         } else null
 
+        // Parse disk I/O throughput (MB/s)
+        var diskReadMbps = 0f
+        var diskWriteMbps = 0f
+        val diskIo = root.optJSONArray("diskio")
+        if (diskIo != null) {
+            val mbDivisor = 1024.0 * 1024.0
+            for (i in 0 until diskIo.length()) {
+                val item = diskIo.optJSONObject(i) ?: continue
+                val interval = item.optDouble("time_since_update", 1.0).coerceAtLeast(0.1)
+                val rBytes = item.optDouble("read_bytes", 0.0)
+                val wBytes = item.optDouble("write_bytes", 0.0)
+                diskReadMbps += ((rBytes / interval) / mbDivisor).toFloat().coerceAtLeast(0f)
+                diskWriteMbps += ((wBytes / interval) / mbDivisor).toFloat().coerceAtLeast(0f)
+            }
+        }
+
+        // Parse total filesystem size
+        var diskTotalGb: Float? = null
+        val fsArr = root.optJSONArray("fs")
+        if (fsArr != null && fsArr.length() > 0) {
+            var maxSizeBytes = 0.0
+            for (i in 0 until fsArr.length()) {
+                val fsObj = fsArr.optJSONObject(i) ?: continue
+                val size = fsObj.optDouble("size", 0.0)
+                if (size > maxSizeBytes) maxSizeBytes = size
+            }
+            if (maxSizeBytes > 0.0) {
+                diskTotalGb = (maxSizeBytes / gbDivisor).toFloat()
+            }
+        }
+
         val quicklook = root.optJSONObject("quicklook")
         val cpuName = quicklook?.optString("cpu_name")?.takeIf { it.isNotBlank() } ?: "Sistem İşlemcisi"
 
@@ -252,6 +310,10 @@ object TelemetryParser {
             ramAvailableGb = availGb,
             ramTotalGb = totalGb,
             ramUsagePercent = ramPercent.coerceIn(0f, 100f),
+            diskLabel = diskTotalGb?.let { formatDiskLabel(it) },
+            diskTotalGb = diskTotalGb,
+            diskReadMbps = diskReadMbps,
+            diskWriteMbps = diskWriteMbps,
             coreTemps = coreTemps.take(12),
             protocolDetected = "Glances API",
             latencyMs = latencyMs,
@@ -277,6 +339,12 @@ object TelemetryParser {
             ?: (ramTotal - ramUsed).coerceAtLeast(0f)
         val ramPercent = readNullableFloat(root, "ram_percent", "ramUsagePercent", "ram_usage_percent")
             ?: if (ramTotal > 0f) (ramUsed / ramTotal) * 100f else 0f
+
+        val diskTotalGb = readNullableFloat(root, "disk_total_gb", "diskTotalGb")
+        val diskLabel = root.optString("disk_label").takeIf { it.isNotBlank() }
+            ?: diskTotalGb?.let { formatDiskLabel(it) }
+        val diskReadMbps = (readNullableFloat(root, "disk_read_mbps", "diskReadMbps") ?: 0f).coerceAtLeast(0f)
+        val diskWriteMbps = (readNullableFloat(root, "disk_write_mbps", "diskWriteMbps") ?: 0f).coerceAtLeast(0f)
 
         val gpuName = root.optString("gpu_name").takeIf { it.isNotBlank() }
         val gpuTemp = readNullableFloat(root, "gpu_temp_c", "gpuTempCelsius")
@@ -311,6 +379,10 @@ object TelemetryParser {
             ramAvailableGb = ramAvail,
             ramTotalGb = ramTotal,
             ramUsagePercent = ramPercent.coerceIn(0f, 100f),
+            diskLabel = diskLabel,
+            diskTotalGb = diskTotalGb,
+            diskReadMbps = diskReadMbps,
+            diskWriteMbps = diskWriteMbps,
             gpuName = gpuName,
             gpuTempCelsius = gpuTemp,
             coreTemps = cores.take(12),
@@ -319,11 +391,20 @@ object TelemetryParser {
         )
     }
 
+    fun formatDiskLabel(totalGb: Float): String {
+        return if (totalGb >= 900f) {
+            val tb = (totalGb / 1000f).roundToInt().coerceAtLeast(1)
+            "HDD ${tb}TB"
+        } else {
+            "HDD ${totalGb.roundToInt()}GB"
+        }
+    }
+
     private fun isSensorGroup(text: String): Boolean {
         val lower = text.lowercase()
         return lower in setOf(
             "temperatures", "temperature", "loads", "load", "data",
-            "clocks", "clock", "powers", "power", "fans", "voltages"
+            "clocks", "clock", "powers", "power", "fans", "voltages", "throughput"
         )
     }
 

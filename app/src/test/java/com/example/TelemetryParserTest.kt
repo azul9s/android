@@ -130,7 +130,10 @@ class TelemetryParserTest {
           "ram_used_gb": 12.5,
           "ram_available_gb": 19.5,
           "ram_total_gb": 32.0,
-          "ram_percent": 39.1
+          "ram_percent": 39.1,
+          "disk_total_gb": 1000.0,
+          "disk_read_mbps": 142.5,
+          "disk_write_mbps": 38.2
         }
         """.trimIndent()
 
@@ -146,5 +149,8 @@ class TelemetryParserTest {
         assertEquals(67.3f, snapshot.cpuTempCelsius!!, 0.01f)
         assertEquals(12.5f, snapshot.ramUsedGb, 0.01f)
         assertEquals(32.0f, snapshot.ramTotalGb, 0.01f)
+        assertEquals("HDD 1TB", snapshot.diskLabel)
+        assertEquals(142.5f, snapshot.diskReadMbps, 0.01f)
+        assertEquals(38.2f, snapshot.diskWriteMbps, 0.01f)
     }
 }

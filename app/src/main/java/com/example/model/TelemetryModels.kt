@@ -22,6 +22,11 @@ enum class TemperatureUnit(val symbol: String) {
         if (this == CELSIUS) celsius else (celsius * 9f / 5f) + 32f
 }
 
+enum class DisplayTheme(val displayName: String) {
+    NEON_WHITE("Beyaz Neon (Saf Siyah)"),
+    CLASSIC_COCKPIT("Klasik Kokpit (Renkli)"),
+}
+
 data class PcProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -61,6 +66,10 @@ data class PcTelemetrySnapshot(
     val ramAvailableGb: Float,
     val ramTotalGb: Float,
     val ramUsagePercent: Float,
+    val diskLabel: String? = null,
+    val diskTotalGb: Float? = null,
+    val diskReadMbps: Float = 0f,
+    val diskWriteMbps: Float = 0f,
     val gpuName: String? = null,
     val gpuTempCelsius: Float? = null,
     val coreTemps: List<CoreTempReading> = emptyList(),
@@ -74,6 +83,8 @@ data class TelemetrySample(
     val cpuTempCelsius: Float?,
     val ramUsagePercent: Float,
     val ramUsedGb: Float,
+    val diskReadMbps: Float = 0f,
+    val diskWriteMbps: Float = 0f,
 )
 
 sealed interface ConnectionUiState {

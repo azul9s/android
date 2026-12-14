@@ -1,7 +1,9 @@
 package com.example
 
 import android.app.Activity
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -96,14 +98,18 @@ private val navTabs = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
-            PcMonitorTheme(darkTheme = true) {
-                PcMonitorApp()
-            }
+            PcMonitorApp()
         }
     }
 }
@@ -111,18 +117,35 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PcMonitorApp(viewModel: PcMonitorViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    PcMonitorTheme(displayTheme = uiState.preferences.displayTheme, darkTheme = true) {
+        PcMonitorAppContent(uiState = uiState, viewModel = viewModel)
+    }
+}
+
+@Composable
+private fun PcMonitorAppContent(
+    uiState: com.example.ui.PcMonitorUiState,
+    viewModel: PcMonitorViewModel,
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_MONITOR
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    var isFullscreen by rememberSaveable { mutableStateOf(false) }
+    var isFullscreen by rememberSaveable { mutableStateOf(true) }
 
     val view = LocalView.current
     DisposableEffect(isFullscreen, currentRoute) {
         val window = (view.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         val activeImmersive = isFullscreen && currentRoute == ROUTE_MONITOR
+        if (window != null) {
+            if (activeImmersive) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
         if (controller != null) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -133,6 +156,7 @@ fun PcMonitorApp(viewModel: PcMonitorViewModel = viewModel()) {
             }
         }
         onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller?.show(WindowInsetsCompat.Type.systemBars())
         }
     }
@@ -159,12 +183,12 @@ fun PcMonitorApp(viewModel: PcMonitorViewModel = viewModel()) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         val useNavigationRail = maxWidth >= 600.dp
 
         Scaffold(
-            containerColor = Color.Black,
+            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             contentWindowInsets = if (useNavigationRail && showChrome) {
                 WindowInsets.safeDrawing
@@ -199,7 +223,7 @@ fun PcMonitorApp(viewModel: PcMonitorViewModel = viewModel()) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black)
+                    .background(MaterialTheme.colorScheme.background)
                     .padding(innerPadding)
                     .then(if (!useNavigationRail && showChrome) Modifier.statusBarsPadding() else Modifier),
             ) {
@@ -228,7 +252,7 @@ fun PcMonitorApp(viewModel: PcMonitorViewModel = viewModel()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black),
+                        .background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     NavHost(
@@ -264,6 +288,7 @@ fun PcMonitorApp(viewModel: PcMonitorViewModel = viewModel()) {
                                 onDeleteProfile = viewModel::deleteProfile,
                                 onIntervalChange = viewModel::setPollingInterval,
                                 onUnitChange = viewModel::setTemperatureUnit,
+                                onThemeChange = viewModel::setDisplayTheme,
                                 onShowMessage = { msg ->
                                     coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                                 },

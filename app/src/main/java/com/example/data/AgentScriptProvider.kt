@@ -4,9 +4,12 @@ object AgentScriptProvider {
     val pythonAgentScript: String = """
         # Gereksinim: pip install psutil
         # Çalıştırma: python pc_monitor_agent.py
-        import json, platform, socket
+        import json, platform, socket, time
         from http.server import BaseHTTPRequestHandler, HTTPServer
         import psutil
+
+        _last_io = psutil.disk_io_counters()
+        _last_t = time.time()
 
         def read_cpu_temp():
             try:
@@ -21,11 +24,23 @@ object AgentScriptProvider {
                 pass
             return None
 
+        def read_disk_rates():
+            global _last_io, _last_t
+            now = time.time()
+            cur = psutil.disk_io_counters()
+            dt = max(now - _last_t, 0.1)
+            r_mbps = max(0.0, (cur.read_bytes - _last_io.read_bytes) / dt / (1024**2))
+            w_mbps = max(0.0, (cur.write_bytes - _last_io.write_bytes) / dt / (1024**2))
+            _last_io, _last_t = cur, now
+            return round(r_mbps, 2), round(w_mbps, 2)
+
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 if self.path not in ("/telemetry", "/"):
                     self.send_response(404); self.end_headers(); return
                 vm = psutil.virtual_memory()
+                du = psutil.disk_usage("/")
+                r_mbps, w_mbps = read_disk_rates()
                 payload = {
                     "hostname": socket.gethostname(),
                     "cpu_name": platform.processor() or "CPU",
@@ -35,6 +50,9 @@ object AgentScriptProvider {
                     "ram_available_gb": round(vm.available / (1024**3), 2),
                     "ram_total_gb": round(vm.total / (1024**3), 2),
                     "ram_percent": round(vm.percent, 1),
+                    "disk_total_gb": round(du.total / (1024**3), 1),
+                    "disk_read_mbps": r_mbps,
+                    "disk_write_mbps": w_mbps,
                 }
                 body = json.dumps(payload).encode("utf-8")
                 self.send_response(200)
