@@ -1,0 +1,6 @@
+{
+  "name": "PC Monitör",
+  "description": "Bilgisayar işlemci sıcaklığı, RAM kullanımı ve sistem telemetrisini yerel ağ üzerinden canlı izleyen Android uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

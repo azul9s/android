@@ -1,0 +1,53 @@
+<resources>
+    <string name="app_name">PC Monitör</string>
+
+    <!-- Navigation -->
+    <string name="nav_monitor">Canlı İzleme</string>
+    <string name="nav_history">Geçmiş</string>
+    <string name="nav_connections">Bağlantı</string>
+
+    <!-- Status -->
+    <string name="status_connected">Bağlı</string>
+    <string name="status_connecting">Bağlanıyor…</string>
+    <string name="status_paused">Duraklatıldı</string>
+    <string name="status_disconnected">Bağlı Değil</string>
+    <string name="status_error">Bağlantı Hatası</string>
+    <string name="status_offline_network">Ağ bağlantısı yok</string>
+
+    <!-- Live Monitor Screen -->
+    <string name="cpu_temp_title">İşlemci Sıcaklığı</string>
+    <string name="ram_usage_title">RAM Kullanımı</string>
+    <string name="live_trend_title">Canlı Telemetri Akışı</string>
+    <string name="core_sensors_title">Çekirdek &amp; Ek Sensörler</string>
+    <string name="thermal_normal">Normal</string>
+    <string name="thermal_warm">Yüksek</string>
+    <string name="thermal_critical">Kritik Isı</string>
+    <string name="alert_high_temp">İşlemci sıcaklığı belirlenen %1$d°%2$s eşiğini aştı!</string>
+
+    <!-- Empty / Disconnected State -->
+    <string name="empty_title">Bilgisayarınıza Bağlanın</string>
+    <string name="empty_subtitle">Yerel Wi-Fi ağınızdaki bilgisayarın işlemci sıcaklığını ve RAM miktarını canlı izlemek için bağlantı ayarlarını yapın.</string>
+    <string name="action_go_setup">Bağlantı Kur</string>
+    <string name="action_retry">Yeniden Dene</string>
+    <string name="action_refresh">Şimdi Yenile</string>
+    <string name="action_pause">Duraklat</string>
+    <string name="action_resume">Devam Et</string>
+    <string name="action_fullscreen">Tam Ekran</string>
+    <string name="action_exit_fullscreen">Tam Ekrandan Çık</string>
+
+    <!-- History Screen -->
+    <string name="history_title">Oturum Geçmişi &amp; Eşik</string>
+    <string name="history_empty_title">Henüz Telemetri Kaydı Yok</string>
+    <string name="history_empty_subtitle">Bilgisayarınıza bağlandığınızda sıcaklık ve RAM değişim grafikleri burada birikir.</string>
+    <string name="history_clear">Geçmişi Temizle</string>
+    <string name="alert_threshold_title">Yüksek Sıcaklık Uyarı Eşiği</string>
+
+    <!-- Connection & Settings Screen -->
+    <string name="connections_title">PC Bağlantıları &amp; Ayarlar</string>
+    <string name="add_profile_title">Bilgisayar Ekle / Güncelle</string>
+    <string name="saved_profiles_title">Kayıtlı Bilgisayarlar</string>
+    <string name="preferences_title">İzleme Tercihleri</string>
+    <string name="agent_guide_title">PC Kurulum Rehberi (Python &amp; LHM)</string>
+    <string name="copy_script">Kodu Kopyala</string>
+    <string name="script_copied">Python ajanı panoya kopyalandı</string>
+</resources>
